@@ -46,7 +46,7 @@
         <dependency>
             <groupId>com.michalklempa</groupId>
             <artifactId>flink-protobuf-serde</artifactId>
-            <version>1.0.2-1.18</version>
+            <version>1.1.0-1.18</version>
         </dependency>
         <dependency>
             <groupId>com.google.protobuf</groupId>
@@ -79,6 +79,18 @@
             <artifactId>flink-clients</artifactId>
             <version>${flink.version}</version>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.flink</groupId>
+            <artifactId>flink-test-utils</artifactId>
+            <version>${flink.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
