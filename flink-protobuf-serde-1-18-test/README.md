@@ -1,7 +1,7 @@
 # flink-protobuf-serde-1-18-test
 
 Self-contained Flink 1.18 streaming jobs that prove
-[`flink-protobuf-serde`](../flink-protobuf-serde) actually serializes protobuf messages on the
+[`flink-protobuf-serde`](../flink-protobuf-serde-1.18) actually serializes protobuf messages on the
 operator-to-operator wire — not just in unit tests.
 
 ## The Job

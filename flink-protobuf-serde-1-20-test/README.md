@@ -1,7 +1,7 @@
 # flink-protobuf-serde-1-20-test
 
 Self-contained Flink 1.20 streaming job proving that
-[`flink-protobuf-serde`](../flink-protobuf-serde) serializes protobuf messages on the
+[`flink-protobuf-serde`](../flink-protobuf-serde-1.20) serializes protobuf messages on the
 operator-to-operator wire, and that the FLIP-398 `pipeline.serialization-config` route
 registers the serializer globally on 1.20 — there is no `ProtoTypeInfo.proto(...)` call
 anywhere in the job.

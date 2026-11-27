@@ -8,68 +8,47 @@ protobuf has no equivalent — the official `flink-protobuf` module is a Table/S
 touch the DataStream path. Without help, every protobuf
 message in a DataStream job silently falls back to Kryo generic serialization.
 
-This project fills the gap:
+This project fills the gap. Each Flink API line has its own library directory, so there are no
+per-version branches; fixes to the shared classes go into every library directory:
 
-- **[`flink-protobuf-serde/`](flink-protobuf-serde)** — the library. `ProtoSerializer` (a
-  `TypeSerializer` doing `Message.toByteArray()` / `Parser.parseFrom(byte[])`),
-  `ProtoSerializerSnapshot`, and `ProtoTypeInfo`, generic over any `com.google.protobuf.Message`. Targets Flink 1.18,
-  Java 11. See its [README.md](flink-protobuf-serde/README.md) for publishing.
-- **[`flink-protobuf-serde-1-18-test/`](flink-protobuf-serde-1-18-test)** — a real-world test
-  job proving the serializer works on the wire on Flink 1.18; see its
-  [README.md](flink-protobuf-serde-1-18-test/README.md).
-- **[`flink-protobuf-serde-1-20-test/`](flink-protobuf-serde-1-20-test)** — the same proof on
-  Flink 1.20, additionally exercising global registration via the FLIP-398
-  `pipeline.serialization-config` route; see its
-  [README.md](flink-protobuf-serde-1-20-test/README.md).
+| Directory | Purpose | Flink | Artifact version |
+|---|---|---|---|
+| [`flink-protobuf-serde-1.18/`](flink-protobuf-serde-1.18) | library, legacy line: `createSerializer(ExecutionConfig)` only | 1.18, 1.19 | `x.y.z-1.18` |
+| [`flink-protobuf-serde-1.20/`](flink-protobuf-serde-1.20) | library, `SerializerConfig` line (FLIP-398 API, added in 1.19) | 1.20 | `x.y.z-1.20` |
+| [`flink-protobuf-serde-1-18-test/`](flink-protobuf-serde-1-18-test) | test job on Flink 1.18 | 1.18 | uses `-1.18` |
+| [`flink-protobuf-serde-1-19-test/`](flink-protobuf-serde-1-19-test) | test job on Flink 1.19, 1.18 build incl. config-route registration | 1.19 | uses `-1.18` |
+| [`flink-protobuf-serde-1-20-test/`](flink-protobuf-serde-1-20-test) | test job on Flink 1.20, config-route registration | 1.20 | uses `-1.20` |
+
+Both libraries provide `ProtoSerializer` (a `TypeSerializer` doing `Message.toByteArray()` /
+`Parser.parseFrom(byte[])`), `ProtoSerializerSnapshot`, `ProtoTypeInfo` and `ProtoFactory`, generic
+over any `com.google.protobuf.Message`, Java 11. Publishing is described in each library README.
 
 ## Using flink-protobuf-serde in your project
 
 ### pom.xml
 
-Add to your `pom.xml`, matching your Flink version:
+Add to your `pom.xml`, matching your Flink version.
 
-#### Flink 1.18
-
-#### Flink 1.20
+#### Flink 1.18 and 1.19
 
 ```xml
-
-<dependencies>
-    <dependency>
-        <groupId>com.michalklempa</groupId>
-        <artifactId>flink-protobuf-serde</artifactId>
-        <version>1.1.0-1.18</version>
-    </dependency>
-</dependencies>
+<dependency>
+    <groupId>com.michalklempa</groupId>
+    <artifactId>flink-protobuf-serde</artifactId>
+    <version>1.1.0-1.18</version>
+</dependency>
 ```
 
 #### Flink 1.20
 
 ```xml
-
-<dependencies>
-    <dependency>
-        <groupId>com.michalklempa</groupId>
-        <artifactId>flink-protobuf-serde</artifactId>
-        <version>1.0.3-1.20</version>
-    </dependency>
-</dependencies>
+<dependency>
+    <groupId>com.michalklempa</groupId>
+    <artifactId>flink-protobuf-serde</artifactId>
+    <version>1.1.0-1.20</version>
+</dependency>
 ```
 
-#### Flink 1.18
-
-```xml
-
-<dependencies>
-    <dependency>
-        <groupId>com.michalklempa</groupId>
-        <artifactId>flink-protobuf-serde</artifactId>
-        <version>1.0.2-1.18</version>
-    </dependency>
-</dependencies>
-```
-
-`
 The library declares `flink-core` and `protobuf-java` as `provided` — your job supplies its own
 Flink and protobuf versions.
 
@@ -238,7 +217,8 @@ checkpoint or savepoint. The `@TypeInfo(ProtoFactory.class)` annotation and the
 
 ## Status
 
-Operator-to-operator serialization and state serialization on Flink 1.18 are implemented.
+Operator-to-operator serialization and state serialization are implemented on Flink 1.18, 1.19
+and 1.20. A Flink 2.x line is planned.
 Schema evolution is left to protobuf wire-format rules; the snapshot carries no descriptor.
 
 ## Related work
@@ -284,17 +264,19 @@ instance parameter at every call site).
 ## Notes for Claude
 
 - No parent pom: each directory is an independent Maven project (Java 11, Maven 3.9.10 via `.sdkmanrc`/`.envrc`).
-  Version suffix of the library is the target Flink, e.g. `1.0.3-1.20`. Branches `flink-1.18` and `flink-1.20` carry
-  per-version work; `.claude/PLAN.md` has design decisions and open tasks.
+  Version suffix of the library is the target Flink, e.g. `1.1.0-1.20`. One library directory per Flink API line
+  (`flink-protobuf-serde-1.18/`, `flink-protobuf-serde-1.20/`), no per-version branches; `.claude/PLAN.md` has design
+  decisions and open tasks.
 - The `*-test` modules depend on a released serde artifact, not the sibling source. Run `mvn install` in
-  `flink-protobuf-serde/` first when testing an unreleased version.
-- Library tests (in `flink-protobuf-serde/`): `mvn clean test`, `mvn test -Dtest=ProtoSerializerTest#methodName`.
+  the matching `flink-protobuf-serde-1.*/` first when testing an unreleased version.
+- Library tests (in `flink-protobuf-serde-1.*/`): `mvn clean test`, `mvn test -Dtest=ProtoSerializerTest#methodName`.
   Release: `mvn clean deploy -Prelease`. Test jobs have no unit tests; success is the job printing ProtoJSON.
 - `ProtoSerializerSnapshot` writes only the message class name (version 1). Any change to the written layout needs a new
   version and a `readSnapshot` branch for every version ever shipped. Compatibility compares class names as strings,
   never `Class` identity, so a missing old class still restores when declared as a former name.
 - Flink-version differences are confined to `createSerializer`: 1.18 takes `ExecutionConfig`, 1.20 overrides the
-  `SerializerConfig` overload. Keep both lines consistent.
+  `SerializerConfig` overload. Every other class is identical in both library directories: apply each change to both
+  and keep them in sync.
 - Global registration works only on 1.19+ via `pipeline.serialization-config` (FLIP-398) mapping
   `com.google.protobuf.AbstractMessage` to `ProtoFactory`. Do not add a `register()` calling
   `TypeExtractor.registerFactory` (`@Internal`, removed on purpose). On 1.18 use `ProtoTypeInfo.proto(...)` /

@@ -1,7 +1,7 @@
 # flink-protobuf-serde-1-19-test
 
 The same jobs as [`flink-protobuf-serde-1-18-test`](../flink-protobuf-serde-1-18-test), run on
-Flink 1.19 against the 1.18 build of [`flink-protobuf-serde`](../flink-protobuf-serde)
+Flink 1.19 against the 1.18 build of [`flink-protobuf-serde`](../flink-protobuf-serde-1.18)
 (`1.1.0-1.18`). It proves the 1.18 jar works unchanged on 1.19, including state serialization
 via `ProtoSerializerSnapshot` on checkpoints.
 
