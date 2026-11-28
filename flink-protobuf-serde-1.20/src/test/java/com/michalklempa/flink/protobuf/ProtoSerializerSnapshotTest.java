@@ -42,7 +42,28 @@ class ProtoSerializerSnapshotTest {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static TypeSerializerSchemaCompatibility<?> resolve(TypeSerializerSnapshot<?> snapshot, TypeSerializer<?> serializer) {
+        return ((TypeSerializerSnapshot) serializer.snapshotConfiguration()).resolveSchemaCompatibility((TypeSerializerSnapshot) snapshot);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes", "deprecation"})
+    private static TypeSerializerSchemaCompatibility<?> resolveLegacy(TypeSerializerSnapshot<?> snapshot, TypeSerializer<?> serializer) {
         return ((TypeSerializerSnapshot) snapshot).resolveSchemaCompatibility((TypeSerializer) serializer);
+    }
+
+    @Test
+    void legacyDirectionBridgesToNewDirection() throws Exception {
+        TypeSerializerSnapshot<Timestamp> snapshot = writeAndRead(new ProtoSerializer<>(Timestamp.class));
+        assertTrue(resolveLegacy(snapshot, new ProtoSerializer<>(Timestamp.class)).isCompatibleAsIs());
+        assertTrue(resolveLegacy(snapshot, new ProtoSerializer<>(StringValue.class)).isIncompatible());
+        assertTrue(resolveLegacy(snapshot, new ProtoSerializer<>(
+                StringValue.class, Collections.singleton(Timestamp.class.getName()))).isCompatibleAsIs());
+    }
+
+    @Test
+    void protoSnapshotRejectsNonProtoOldSnapshot() {
+        TypeSerializerSnapshot<Timestamp> proto = new ProtoSerializer<>(Timestamp.class).snapshotConfiguration();
+        assertTrue(resolve(StringSerializer.INSTANCE.snapshotConfiguration(), new ProtoSerializer<>(Timestamp.class)).isIncompatible());
+        assertTrue(proto.resolveSchemaCompatibility(proto).isCompatibleAsIs());
     }
 
     @Test

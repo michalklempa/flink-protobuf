@@ -14,7 +14,7 @@ per-version branches; fixes to the shared classes go into every library director
 | Directory | Purpose | Flink | Artifact version |
 |---|---|---|---|
 | [`flink-protobuf-serde-1.18/`](flink-protobuf-serde-1.18) | library, legacy line: `createSerializer(ExecutionConfig)` only | 1.18, 1.19 | `x.y.z-1.18` |
-| [`flink-protobuf-serde-1.20/`](flink-protobuf-serde-1.20) | library, `SerializerConfig` line (FLIP-398 API, added in 1.19) | 1.20 | `x.y.z-1.20` |
+| [`flink-protobuf-serde-1.20/`](flink-protobuf-serde-1.20) | library on the 1.19+ APIs only: `createSerializer(SerializerConfig)` (FLIP-398), `resolveSchemaCompatibility(oldSnapshot)` (FLIP-263) | 1.20 | `x.y.z-1.20` |
 | [`flink-protobuf-serde-1-18-test/`](flink-protobuf-serde-1-18-test) | test job on Flink 1.18 | 1.18 | uses `-1.18` |
 | [`flink-protobuf-serde-1-19-test/`](flink-protobuf-serde-1-19-test) | test job on Flink 1.19, 1.18 build incl. config-route registration | 1.19 | uses `-1.18` |
 | [`flink-protobuf-serde-1-20-test/`](flink-protobuf-serde-1-20-test) | test job on Flink 1.20, config-route registration | 1.20 | uses `-1.20` |
@@ -274,9 +274,13 @@ instance parameter at every call site).
 - `ProtoSerializerSnapshot` writes only the message class name (version 1). Any change to the written layout needs a new
   version and a `readSnapshot` branch for every version ever shipped. Compatibility compares class names as strings,
   never `Class` identity, so a missing old class still restores when declared as a former name.
-- Flink-version differences are confined to `createSerializer`: 1.18 takes `ExecutionConfig`, 1.20 overrides the
-  `SerializerConfig` overload. Every other class is identical in both library directories: apply each change to both
-  and keep them in sync.
+- Flink-version differences: 1.18 implements `createSerializer(ExecutionConfig)` and
+  `resolveSchemaCompatibility(TypeSerializer newSerializer)` (called on the old snapshot). 1.20 implements
+  `createSerializer(SerializerConfig)` and FLIP-263 `resolveSchemaCompatibility(TypeSerializerSnapshot oldSnapshot)`
+  (called on the new snapshot); the still-abstract `createSerializer(ExecutionConfig)` is `@Deprecated` and only
+  delegates, the legacy compatibility direction is left to Flink's default bridge. In 1.20 the new snapshot carries
+  `formerNames` in memory (transient, never written), so the snapshot format stays version 1 in both lines.
+  `ProtoSerializer` serialization, `ProtoFactory` and the snapshot read/write are identical: apply such changes to both.
 - Global registration works only on 1.19+ via `pipeline.serialization-config` (FLIP-398) mapping
   `com.google.protobuf.AbstractMessage` to `ProtoFactory`. Do not add a `register()` calling
   `TypeExtractor.registerFactory` (`@Internal`, removed on purpose). On 1.18 use `ProtoTypeInfo.proto(...)` /

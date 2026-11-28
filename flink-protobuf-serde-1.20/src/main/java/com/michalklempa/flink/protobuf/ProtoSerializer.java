@@ -111,7 +111,7 @@ public class ProtoSerializer<T extends Message> extends TypeSerializer<T> {
 
     @Override
     public TypeSerializerSnapshot<T> snapshotConfiguration() {
-        return new ProtoSerializerSnapshot<>(type);
+        return new ProtoSerializerSnapshot<>(type, formerNames);
     }
 
     @Override

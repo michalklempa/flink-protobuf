@@ -71,8 +71,9 @@ public class ProtoTypeInfo<T extends Message> extends TypeInformation<T> {
     }
 
     @Override
+    @Deprecated
     public TypeSerializer<T> createSerializer(ExecutionConfig config) {
-        return new ProtoSerializer<>(type, formerNames);
+        return createSerializer(config.getSerializerConfig());
     }
 
     @Override

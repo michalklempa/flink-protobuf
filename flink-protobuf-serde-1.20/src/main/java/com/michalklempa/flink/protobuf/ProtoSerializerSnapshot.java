@@ -8,6 +8,9 @@ import org.apache.flink.core.memory.DataInputView;
 import org.apache.flink.core.memory.DataOutputView;
 
 import java.io.IOException;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Set;
 
 import static org.apache.flink.util.Preconditions.checkState;
 
@@ -17,6 +20,7 @@ public class ProtoSerializerSnapshot<T extends Message> implements TypeSerialize
 
     private String typeName;
     private Class<T> type;
+    private transient Set<String> formerNames = Collections.emptySet();
 
     /**
      * Flink instantiates this class reflectively by name when reading a checkpoint, so a public
@@ -30,8 +34,13 @@ public class ProtoSerializerSnapshot<T extends Message> implements TypeSerialize
     }
 
     public ProtoSerializerSnapshot(Class<T> type) {
+        this(type, Collections.emptySet());
+    }
+
+    public ProtoSerializerSnapshot(Class<T> type, Collection<String> formerNames) {
         this.type = type;
         this.typeName = type.getName();
+        this.formerNames = Set.copyOf(formerNames);
     }
 
     /**
@@ -76,12 +85,12 @@ public class ProtoSerializerSnapshot<T extends Message> implements TypeSerialize
 
     @Override
     public TypeSerializerSchemaCompatibility<T> resolveSchemaCompatibility(
-            TypeSerializer<T> newSerializer) {
-        if (!(newSerializer instanceof ProtoSerializer)) {
+            TypeSerializerSnapshot<T> oldSerializerSnapshot) {
+        if (!(oldSerializerSnapshot instanceof ProtoSerializerSnapshot)) {
             return TypeSerializerSchemaCompatibility.incompatible();
         }
-        ProtoSerializer<T> proto = (ProtoSerializer<T>) newSerializer;
-        if (proto.getType().getName().equals(typeName) || proto.getFormerNames().contains(typeName)) {
+        String oldTypeName = ((ProtoSerializerSnapshot<T>) oldSerializerSnapshot).typeName;
+        if (typeName.equals(oldTypeName) || formerNames.contains(oldTypeName)) {
             return TypeSerializerSchemaCompatibility.compatibleAsIs();
         }
         return TypeSerializerSchemaCompatibility.incompatible();

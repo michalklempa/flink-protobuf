@@ -74,3 +74,6 @@ into per-subtask ranges with large offsets).
 The `flink-protobuf-serde` dependency resolves from the Central Portal snapshot repository
 (declared in `pom.xml`), so this project also verifies that the published artifact is
 consumable from Maven Central.
+
+`SumJob` is the source side of the 1.18 → 1.20 state migration test, described in
+[`flink-protobuf-serde-1-20-test`](../flink-protobuf-serde-1-20-test/README.md#state-migration-from-flink-118-manual-test).

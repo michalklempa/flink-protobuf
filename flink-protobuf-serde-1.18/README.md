@@ -1,3 +1,8 @@
+# flink-protobuf-serde
+
+Flink DataStream `TypeSerializer`/`TypeInformation` for arbitrary Protobuf messages (operator-to-operator serialization
+via `Message.toByteArray()` / `Parser.parseFrom(byte[])`).
+
 ## Publishing to Maven Central
 
 Publishing goes through the Central Publisher Portal. Follow the official guide:
