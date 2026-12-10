@@ -2,7 +2,16 @@
 
 Self-contained Flink 1.18 streaming jobs that prove
 [`flink-protobuf-serde`](../flink-protobuf-serde-1.18) actually serializes protobuf messages on the
-operator-to-operator wire — not just in unit tests.
+operator-to-operator wire and in window state — not just in unit tests.
+
+| Job | What it exercises |
+|---|---|
+| `Job` | proto records across task boundaries, explicit `ProtoTypeInfo.proto(...)` and `@TypeInfo` on a POJO field; 15 s event-time window, checkpoint every 5 s |
+| `SumJob` | `LatLng` as the window aggregate accumulator, declared with explicit `ProtoTypeInfo.proto(LatLng.class)`, checkpointed every 15 s; the source side of the 1.18 → 1.20 migration test |
+| `CentroidJob` | POJO accumulator (`IncrementalCentroidAccumulator`) whose `LatLng` field carries `@TypeInfo(ProtoFactory.class)`, checkpointed every 15 s |
+
+`LatLngPojoTest` checks that `LatLng` is not a Flink POJO, so without this library it would fall
+back to Kryo.
 
 ## The Job
 
@@ -10,9 +19,11 @@ Job.java demonstrates both usage patterns for protobuf serialization in a single
 
 ```
 DataGeneratorSource<LatLng> (explicit ProtoTypeInfo.proto())
-  --> map(LatLng -> ProtoJSON string)  
+  --> map(LatLng -> ProtoJSON string)
   --> map(parse JSON back to LatLng, wrap in PositionEvent)
-  --> map(format and print)
+  --> event-time timestamps from PositionEvent.timestamp
+  --> 15 s tumbling windowAll, emit the first PositionEvent of each window
+  --> map(format) --> print
 ```
 
 **Explicit `ProtoTypeInfo.proto()` usage:**
@@ -25,11 +36,11 @@ DataGeneratorSource<LatLng> (explicit ProtoTypeInfo.proto())
   automatically discovers and applies the protobuf serializer to that field
 
 **Output:**
-- Final map formats with timestamp and prints the result
+- One line per 15 s window: the first event of the window, formatted with its timestamp
 
 ## How serialization is verified
 
-Both jobs close the loopholes that can hide serialization failures:
+All jobs close the loopholes that can hide serialization failures:
 
 1. **`env.disableOperatorChaining()`** — forces operators into separate tasks. Every record must
    cross a task-to-task exchange via the network serializer. If the serializer round-trip
@@ -48,15 +59,17 @@ Successful output proves that protobuf records were serialized by `ProtoSerializ
 (`Message.toByteArray()`), shipped as bytes, and deserialized by `ProtoSerializer.deserialize()`
 (`Parser.parseFrom(byte[])`), with Kryo provably out of the picture.
 
-Expected output (coordinates drift by a fixed step per generated index):
+Expected output of `Job`, one line per 15 s window (the first window is partial). The generator
+index, and with it the coordinates, advances by about 15 between lines:
 
 ```
-Timestamp: 1234567890000, {"latitude":48.14,"longitude":17.1}
-Timestamp: 1234567890001, {"latitude":48.140100000000004,"longitude":17.1002}
-Timestamp: 1234567890002, {"latitude":48.1402,"longitude":17.1004}
+Timestamp: 2026-12-09T13:21:33.499Z, {"latitude":48.14,"longitude":17.1}
+Timestamp: 2026-12-09T13:21:45.797Z, {"latitude":48.1413,"longitude":17.102600000000002}
+Timestamp: 2026-12-09T13:22:00.842Z, {"latitude":48.1428,"longitude":17.105600000000003}
 ```
 
-Gaps or repetitions in the sequence would be visible directly in the output.
+Gaps or repetitions in the sequence would be visible directly in the output. `SumJob` prints
+the per-minute sum of coordinates and `CentroidJob` their per-minute mean, once per minute.
 
 ## Running
 
@@ -67,13 +80,17 @@ mvn clean package
 mvn exec:exec@run
 ```
 
+Run another job by overriding the main class, e.g.
+`mvn exec:exec@run -Dmain.class=com.michalklempa.flink.protobuf.test.SumJob`.
+
 `env.setParallelism(1)` keeps the generated sequence starting at index 0 and the rate at
 exactly one event per second (with higher parallelism the `Long.MAX_VALUE` sequence is split
 into per-subtask ranges with large offsets).
 
-The `flink-protobuf-serde` dependency resolves from the Central Portal snapshot repository
-(declared in `pom.xml`), so this project also verifies that the published artifact is
-consumable from Maven Central.
+The `flink-protobuf-serde` dependency (`1.1.0-1.18`) resolves from Maven Central, so this
+project also verifies that the published artifact is consumable. To test unreleased library
+changes, run `mvn clean install` in [`../flink-protobuf-serde-1.18`](../flink-protobuf-serde-1.18)
+first; the locally installed artifact takes precedence.
 
 `SumJob` is the source side of the 1.18 → 1.20 state migration test, described in
 [`flink-protobuf-serde-1-20-test`](../flink-protobuf-serde-1-20-test/README.md#state-migration-from-flink-118-manual-test).

@@ -286,5 +286,9 @@ instance parameter at every call site).
   `TypeExtractor.registerFactory` (`@Internal`, removed on purpose). On 1.18 use `ProtoTypeInfo.proto(...)` /
   `.returns(...)`.
 - Unit tests use well-known types (e.g. `Timestamp`), so `protoc` is not needed. Test jobs must keep
-  `disableOperatorChaining()` and `disableGenericTypes()`; removing the serialization-config entry in the 1.20 job is
-  the negative control and must fail at translation time.
+  `disableOperatorChaining()` and generic types disabled (`disableGenericTypes()` on 1.18/1.19,
+  `PipelineOptions.GENERIC_TYPES` false on 1.20); removing the serialization-config entry in the 1.20 `Job` is the
+  negative control and must fail at translation time. The 1-18, 1-19 and 1-20 test modules carry the same jobs
+  (`Job`, `SumJob`, `CentroidJob`) and `LatLngPojoTest`: apply job changes to all three. Intended differences:
+  1-19/1-20 `Job` registers via serialization-config; 1-20 uses it in every job, leaves `PositionEvent.latLng`
+  unannotated and avoids 1.20-deprecated API (`Time`, `disableGenericTypes()`).

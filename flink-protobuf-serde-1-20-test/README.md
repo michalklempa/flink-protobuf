@@ -1,70 +1,79 @@
 # flink-protobuf-serde-1-20-test
 
-Self-contained Flink 1.20 streaming job proving that
-[`flink-protobuf-serde`](../flink-protobuf-serde-1.20) serializes protobuf messages on the
-operator-to-operator wire, and that the FLIP-398 `pipeline.serialization-config` route
-registers the serializer globally on 1.20 — there is no `ProtoTypeInfo.proto(...)` call
-anywhere in the job.
+The same jobs as [`flink-protobuf-serde-1-18-test`](../flink-protobuf-serde-1-18-test) and
+[`flink-protobuf-serde-1-19-test`](../flink-protobuf-serde-1-19-test), run on Flink 1.20 against
+the 1.20 build of [`flink-protobuf-serde`](../flink-protobuf-serde-1.20) (`1.1.0-1.20`). They prove
+that the library serializes protobuf messages on the operator-to-operator wire and in keyed/window
+state, and that the FLIP-398 `pipeline.serialization-config` route registers the serializer
+globally on 1.20.
 
-## The pipeline
+| Job | What it exercises |
+|---|---|
+| `Job` | proto records across task boundaries; source built with plain `TypeInformation.of(LatLng.class)`, no `ProtoTypeInfo.proto(...)` anywhere; 15 s event-time window, checkpoint every 5 s |
+| `SumJob` | `LatLng` as the window aggregate accumulator, declared with explicit `ProtoTypeInfo.proto(LatLng.class)`, checkpointed every 15 s; the source side of the 1.18 → 1.20 migration test below |
+| `CentroidJob` | POJO accumulator (`IncrementalCentroidAccumulator`) whose `LatLng` field carries `@TypeInfo(ProtoFactory.class)`, checkpointed every 15 s |
 
-```
-DataGeneratorSource<LatLng>  --(network exchange)-->  map(LatLng -> ProtoJSON)  -->  print
-```
+`LatLngPojoTest` checks that `LatLng` is not a Flink POJO, so without this library it would fall
+back to Kryo.
 
-- The source generates one `google.type.LatLng` per second (`RateLimiterStrategy.perSecond(1)`),
-  a publicly published protobuf class from `proto-google-common-protos` — no dependency on any
-  other project in this repository.
-- The source is constructed with plain `TypeInformation.of(LatLng.class)`. Registration happens
-  purely through configuration (`PipelineOptions.SERIALIZATION_CONFIG`, the FLIP-398 route that
-  is impossible on 1.18):
+## Differences from the 1.18 and 1.19 tests
+
+- **Every job registers through configuration**, including `SumJob` and `CentroidJob`, which use
+  plain `getExecutionEnvironment()` on 1.18/1.19:
 
   ```java
   Configuration configuration = new Configuration();
   configuration.set(PipelineOptions.SERIALIZATION_CONFIG, List.of(
           "com.google.protobuf.AbstractMessage: {type: typeinfo, class: com.michalklempa.flink.protobuf.ProtoFactory}"));
+  configuration.set(PipelineOptions.GENERIC_TYPES, false);
 
   StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(configuration);
   ```
 
   `ProtoFactory` is registered for `com.google.protobuf.AbstractMessage`, the superclass of all
-  generated messages, so type extraction resolves every protobuf class to `ProtoTypeInfo` and
-  plugs `ProtoSerializer` into Flink's type system. Only stable public API is touched — the
-  equivalent zero-code form is the same pair in the cluster `config.yaml`.
-- The map operator converts each message to JSON via `JsonFormat` and prints it.
+  generated messages, so type extraction resolves every protobuf class to `ProtoTypeInfo`. Only
+  stable public API is touched; the zero-code form is the same pair in the cluster `config.yaml`.
+- **`PositionEvent.latLng` has no `@TypeInfo` annotation**, so this POJO field is resolved by the
+  configuration route alone. The explicit (`SumJob`) and annotation (`CentroidJob`) routes are
+  still exercised.
+- **Generic types are disabled with `PipelineOptions.GENERIC_TYPES`** (`pipeline.generic-types:
+  false`) instead of the `ExecutionConfig.disableGenericTypes()` deprecated in 1.20, and windows
+  take `Duration` instead of the deprecated `Time`.
 
 ## How this proves serialization works
 
 A Flink job can appear to work while never exercising a serializer at all: when consecutive
 operators are **chained**, records are passed as Java object references within one task and no
 serialization happens. A wrong serializer can also hide behind Flink's silent **Kryo fallback**.
-This job closes both loopholes:
+The jobs close both loopholes:
 
-1. **`env.disableOperatorChaining()`** — forces source and map into separate tasks. Every record
+1. **`env.disableOperatorChaining()`** forces every operator into its own task. Every record
    must cross a real task-to-task exchange, which means every record is written by
    `ProtoSerializer.serialize()` (`Message.toByteArray()`) and read back by
    `ProtoSerializer.deserialize()` (`Parser.parseFrom(byte[])`).
 
-2. **`env.getConfig().disableGenericTypes()`** — makes Flink throw instead of falling back to
-   Kryo for any type it cannot handle natively. Removing the `pipeline.serialization-config`
-   entry makes the job fail at translation time with:
+2. **`pipeline.generic-types: false`** makes Flink throw instead of falling back to Kryo for any
+   type it cannot handle natively. Removing the `pipeline.serialization-config` entry from `Job`
+   makes it fail at translation time with:
 
    ```
    UnsupportedOperationException: Generic types have been disabled in the ExecutionConfig
    and type com.google.type.LatLng is treated as a generic type.
    ```
 
-   This is the negative control for this test — verified on Flink 1.20.4.
+   This is the negative control for this test, verified on Flink 1.20.4.
 
-Successful output therefore means: records were generated as protobuf objects, serialized to
-protobuf bytes, shipped across a task boundary, deserialized back, and converted to JSON —
-with Kryo provably out of the picture:
+`Job` prints the first event of each 15 s window. The generator index advances by about 15
+between lines; gaps or repetitions would show directly:
 
 ```
-{"latitude":48.14,"longitude":17.1}
-{"latitude":48.140100000000004,"longitude":17.1002}
-{"latitude":48.1402,"longitude":17.1004}
+Timestamp: 2026-12-10T10:30:30.090Z, {"latitude":48.1407,"longitude":17.1014}
+Timestamp: 2026-12-10T10:30:45.127Z, {"latitude":48.1422,"longitude":17.104400000000002}
+Timestamp: 2026-12-10T10:31:00.069Z, {"latitude":48.1437,"longitude":17.107400000000002}
 ```
+
+`SumJob` prints the per-minute sum of coordinates and `CentroidJob` their per-minute mean, once
+per minute.
 
 ## Also verified on 1.20.4
 
@@ -95,6 +104,9 @@ mvn clean package
 mvn exec:exec@run
 ```
 
+Run another job by overriding the main class, e.g.
+`mvn exec:exec@run -Dmain.class=com.michalklempa.flink.protobuf.test.SumJob`.
+
 `env.setParallelism(1)` keeps the generated sequence starting at index 0 and the rate at
 exactly one event per second (with higher parallelism the `Long.MAX_VALUE` sequence is split
 into per-subtask ranges with large offsets).
@@ -110,8 +122,7 @@ neither take nor restore savepoints, so this test uses standalone clusters.
 ### 0. Prerequisites
 
 - `SumJob` (window aggregate whose `LatLng` accumulator is state serialized by `ProtoSerializer`)
-  exists in [`flink-protobuf-serde-1-18-test`](../flink-protobuf-serde-1-18-test) and must be
-  present here as well; on 1.20 replace `Time.minutes(1L)` with `Duration.ofMinutes(1)`.
+  exists in both [`flink-protobuf-serde-1-18-test`](../flink-protobuf-serde-1-18-test) and here.
 - Every operator in both copies needs the same explicit `.uid("...")`. State is matched by
   operator ID; auto-generated IDs depend on the job graph hashing and are not guaranteed stable
   across Flink versions.
@@ -157,7 +168,7 @@ Do not pass `--allowNonRestoredState`: unmatched state must fail the restore.
   or an incompatible-serializer error.
 - The first window after restore continues the sum from before the savepoint, and the generator
   continues from its saved index instead of restarting at `48.14 / 17.10`.
-- `disableGenericTypes()` stays on, so any Kryo fallback fails the job.
+- Generic types stay disabled, so any Kryo fallback fails the job.
 - After 15 s the first checkpoint is written by the 1.20 serializer; stop with a savepoint again
   and restore it on 1.20 to confirm the round trip.
 

@@ -2,11 +2,14 @@ package com.michalklempa.flink.protobuf.test;
 
 import com.google.type.LatLng;
 
+import java.time.Instant;
+
 public class PositionEvent {
 
     public long timestamp;
 
-    //    @TypeInfo(ProtoFactory.class)
+    // No @TypeInfo(ProtoFactory.class) on purpose, unlike the 1.18/1.19 tests: on 1.20 this field must be
+    // resolved by the pipeline.serialization-config registration alone.
     public LatLng latLng;
 
     public PositionEvent() {
@@ -20,7 +23,7 @@ public class PositionEvent {
     @Override
     public String toString() {
         return "PositionEvent{" +
-                "timestamp=" + timestamp +
+                "timestamp=" + Instant.ofEpochMilli(timestamp) +
                 ", position=" + latLng +
                 '}';
     }
