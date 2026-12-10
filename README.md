@@ -87,6 +87,11 @@ seam, `TypeExtractor.registerFactory`, is `@Internal` API. The configuration rou
 same registry through stable public surface — it is exactly what FLIP-398 designed for this
 purpose.
 
+The registration is JVM-wide and, in Flink 1.19 and 1.20, succeeds only once per JVM: creating a
+second `StreamExecutionEnvironment` from a configuration carrying this entry fails with
+`A TypeInfoFactory for type 'class com.google.protobuf.AbstractMessage' is already registered`.
+Create the environment once per JVM, which matters in test suites.
+
 In Flink 1.19+, the older Flink 1.18 way also works.
 
 #### Flink 1.18+
@@ -270,7 +275,8 @@ instance parameter at every call site).
 - The `*-test` modules depend on a released serde artifact, not the sibling source. Run `mvn install` in
   the matching `flink-protobuf-serde-1.*/` first when testing an unreleased version.
 - Library tests (in `flink-protobuf-serde-1.*/`): `mvn clean test`, `mvn test -Dtest=ProtoSerializerTest#methodName`.
-  Release: `mvn clean deploy -Prelease`. Test jobs have no unit tests; success is the job printing ProtoJSON.
+  Release: `mvn clean deploy -Prelease`. Test modules: `mvn package` runs the automated route tests; running a job
+  (`mvn exec:exec@run`) succeeds when it prints ProtoJSON.
 - `ProtoSerializerSnapshot` writes only the message class name (version 1). Any change to the written layout needs a new
   version and a `readSnapshot` branch for every version ever shipped. Compatibility compares class names as strings,
   never `Class` identity, so a missing old class still restores when declared as a former name.
@@ -287,8 +293,12 @@ instance parameter at every call site).
   `.returns(...)`.
 - Unit tests use well-known types (e.g. `Timestamp`), so `protoc` is not needed. Test jobs must keep
   `disableOperatorChaining()` and generic types disabled (`disableGenericTypes()` on 1.18/1.19,
-  `PipelineOptions.GENERIC_TYPES` false on 1.20); removing the serialization-config entry in the 1.20 `Job` is the
-  negative control and must fail at translation time. The 1-18, 1-19 and 1-20 test modules carry the same jobs
+  `PipelineOptions.GENERIC_TYPES` false on 1.20). The 1-18, 1-19 and 1-20 test modules carry the same jobs
   (`Job`, `SumJob`, `CentroidJob`) and `LatLngPojoTest`: apply job changes to all three. Intended differences:
   1-19/1-20 `Job` registers via serialization-config; 1-20 uses it in every job, leaves `PositionEvent.latLng`
   unannotated and avoids 1.20-deprecated API (`Time`, `disableGenericTypes()`).
+- Each job keeps `main` thin: `configuration()` (1.19 `Job`, all 1.20 jobs) and `build(env, latLngType)` are shared
+  with the route tests. Tests that create an environment from `configuration()` belong in `RegisteredRoutesTest`
+  only, every other test in `UnregisteredRoutesTest`: the registration is JVM-wide and allowed once per JVM, so it
+  would turn the negatives green. Keep surefire `reuseForks=false`, and keep every negative differing from its
+  positive in exactly one route and asserting the `LatLng` Kryo-fallback message.

@@ -5,6 +5,7 @@ import com.google.type.LatLng;
 import com.michalklempa.flink.protobuf.ProtoTypeInfo;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.AggregateFunction;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.connector.source.util.ratelimit.RateLimiterStrategy;
 import org.apache.flink.connector.datagen.source.DataGeneratorSource;
 import org.apache.flink.connector.datagen.source.GeneratorFunction;
@@ -16,6 +17,15 @@ public class CentroidJob {
 
     public static void main(String[] args) throws Exception {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        build(env, ProtoTypeInfo.proto(LatLng.class));
+        env.execute("flink-protobuf-serde-1-19-test");
+    }
+
+    /**
+     * Builds the pipeline on {@code env}. {@code latLngType} declares {@code LatLng} wherever the pipeline needs
+     * explicit type information, so tests can build the same graph with a registration route removed.
+     */
+    static void build(StreamExecutionEnvironment env, TypeInformation<LatLng> latLngType) {
         env.setParallelism(1);
         env.disableOperatorChaining();
         env.getConfig().disableGenericTypes();
@@ -30,7 +40,7 @@ public class CentroidJob {
                 generator,
                 Long.MAX_VALUE,
                 RateLimiterStrategy.perSecond(1),
-                ProtoTypeInfo.proto(LatLng.class));
+                latLngType);
 
         env.fromSource(source, WatermarkStrategy.noWatermarks(), "position")
                 .map(latLng -> JsonFormat.printer().omittingInsignificantWhitespace().print(latLng))
@@ -86,7 +96,5 @@ public class CentroidJob {
                 .map(event -> "Timestamp: " + event.timestamp + ", " +
                         JsonFormat.printer().omittingInsignificantWhitespace().print(event.latLng))
                 .print();
-
-        env.execute("flink-protobuf-serde-1-19-test");
     }
 }

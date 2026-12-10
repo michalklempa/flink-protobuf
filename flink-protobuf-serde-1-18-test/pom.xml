@@ -111,6 +111,18 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.6.1</version>
+                <configuration>
+                    <!-- pipeline.serialization-config registers ProtoFactory in a static, JVM-wide registry
+                         (TypeExtractor.registerFactory) that cannot be undone. A fresh JVM per test class keeps
+                         RegisteredRoutesTest from leaking into UnregisteredRoutesTest. -->
+                    <forkCount>1</forkCount>
+                    <reuseForks>false</reuseForks>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.4.1</version>
                 <executions>

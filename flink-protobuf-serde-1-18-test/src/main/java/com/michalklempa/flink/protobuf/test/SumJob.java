@@ -17,6 +17,15 @@ public class SumJob {
 
     public static void main(String[] args) throws Exception {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        build(env, ProtoTypeInfo.proto(LatLng.class));
+        env.execute("flink-protobuf-serde-1-18-test");
+    }
+
+    /**
+     * Builds the pipeline on {@code env}. {@code latLngType} declares {@code LatLng} wherever the pipeline needs
+     * explicit type information, so tests can build the same graph with a registration route removed.
+     */
+    static void build(StreamExecutionEnvironment env, TypeInformation<LatLng> latLngType) {
         env.setParallelism(1);
         env.disableOperatorChaining();
         env.getConfig().disableGenericTypes();
@@ -31,7 +40,7 @@ public class SumJob {
                 generator,
                 Long.MAX_VALUE,
                 RateLimiterStrategy.perSecond(1),
-                ProtoTypeInfo.proto(LatLng.class));
+                latLngType);
 
         env.fromSource(source, WatermarkStrategy.noWatermarks(), "position")
                 .map(latLng -> JsonFormat.printer().omittingInsignificantWhitespace().print(latLng))
@@ -62,12 +71,10 @@ public class SumJob {
                                public LatLng merge(LatLng a, LatLng b) {
                                    return a.toBuilder().setLatitude(a.getLatitude() + b.getLatitude()).setLongitude(a.getLongitude() + b.getLongitude()).build();
                                }
-                           }, ProtoTypeInfo.proto(LatLng.class),
+                           }, latLngType,
                         TypeInformation.of(PositionEvent.class))
                 .map(event -> "Timestamp: " + event.timestamp + ", " +
                         JsonFormat.printer().omittingInsignificantWhitespace().print(event.latLng))
                 .print();
-
-        env.execute("flink-protobuf-serde-1-18-test");
     }
 }

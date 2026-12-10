@@ -5,6 +5,7 @@ import com.google.type.LatLng;
 import com.michalklempa.flink.protobuf.ProtoTypeInfo;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.AggregateFunction;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.connector.source.util.ratelimit.RateLimiterStrategy;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
@@ -19,12 +20,25 @@ import java.util.List;
 public class CentroidJob {
 
     public static void main(String[] args) throws Exception {
+        StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(configuration());
+        build(env, ProtoTypeInfo.proto(LatLng.class));
+        env.execute("flink-protobuf-serde-1-20-test");
+    }
+
+    /** Registers {@code ProtoFactory} through {@code pipeline.serialization-config} (FLIP-398) and disables generic types. */
+    static Configuration configuration() {
         Configuration configuration = new Configuration();
         configuration.set(PipelineOptions.SERIALIZATION_CONFIG, List.of(
                 "com.google.protobuf.AbstractMessage: {type: typeinfo, class: com.michalklempa.flink.protobuf.ProtoFactory}"));
         configuration.set(PipelineOptions.GENERIC_TYPES, false);
+        return configuration;
+    }
 
-        StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(configuration);
+    /**
+     * Builds the pipeline on {@code env}. {@code latLngType} declares {@code LatLng} wherever the pipeline needs
+     * explicit type information, so tests can build the same graph with a registration route removed.
+     */
+    static void build(StreamExecutionEnvironment env, TypeInformation<LatLng> latLngType) {
         env.setParallelism(1);
         env.disableOperatorChaining();
         env.enableCheckpointing(15000L);
@@ -38,7 +52,7 @@ public class CentroidJob {
                 generator,
                 Long.MAX_VALUE,
                 RateLimiterStrategy.perSecond(1),
-                ProtoTypeInfo.proto(LatLng.class));
+                latLngType);
 
         env.fromSource(source, WatermarkStrategy.noWatermarks(), "position")
                 .map(latLng -> JsonFormat.printer().omittingInsignificantWhitespace().print(latLng))
@@ -94,7 +108,5 @@ public class CentroidJob {
                 .map(event -> "Timestamp: " + event.timestamp + ", " +
                         JsonFormat.printer().omittingInsignificantWhitespace().print(event.latLng))
                 .print();
-
-        env.execute("flink-protobuf-serde-1-20-test");
     }
 }

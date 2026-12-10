@@ -22,11 +22,24 @@ import java.util.List;
 public class Job {
 
     public static void main(String[] args) throws Exception {
+        StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(configuration());
+        build(env, TypeInformation.of(LatLng.class));
+        env.execute("flink-protobuf-serde-1-19-test");
+    }
+
+    /** Registers {@code ProtoFactory} through {@code pipeline.serialization-config} (FLIP-398). */
+    static Configuration configuration() {
         Configuration configuration = new Configuration();
         configuration.set(PipelineOptions.SERIALIZATION_CONFIG, List.of(
                 "com.google.protobuf.AbstractMessage: {type: typeinfo, class: com.michalklempa.flink.protobuf.ProtoFactory}"));
+        return configuration;
+    }
 
-        StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(configuration);
+    /**
+     * Builds the pipeline on {@code env}. {@code latLngType} declares {@code LatLng} wherever the pipeline needs
+     * explicit type information, so tests can build the same graph with a registration route removed.
+     */
+    static void build(StreamExecutionEnvironment env, TypeInformation<LatLng> latLngType) {
         env.setParallelism(1);
         env.disableOperatorChaining();
         env.getConfig().disableGenericTypes();
@@ -41,7 +54,7 @@ public class Job {
                 generator,
                 Long.MAX_VALUE,
                 RateLimiterStrategy.perSecond(1),
-                TypeInformation.of(LatLng.class));
+                latLngType);
 
         env.fromSource(source, WatermarkStrategy.noWatermarks(), "position")
                 .map(latLng -> JsonFormat.printer().omittingInsignificantWhitespace().print(latLng))
@@ -63,7 +76,5 @@ public class Job {
                 .map(event -> "Timestamp: " + Instant.ofEpochMilli(event.timestamp) + ", " +
                         JsonFormat.printer().omittingInsignificantWhitespace().print(event.latLng))
                 .print();
-
-        env.execute("flink-protobuf-serde-1-19-test");
     }
 }

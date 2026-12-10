@@ -71,6 +71,21 @@ Timestamp: 2026-12-09T13:22:00.842Z, {"latitude":48.1428,"longitude":17.10560000
 Gaps or repetitions in the sequence would be visible directly in the output. `SumJob` prints
 the per-minute sum of coordinates and `CentroidJob` their per-minute mean, once per minute.
 
+## Automated route tests
+
+`mvn package` runs positive and negative controls for every way the serializer is wired in, without
+executing a job. Each job exposes `build(env, latLngType)`, which `main` and the tests share; with
+generic types disabled, a Kryo fallback fails while the graph is built. Every negative differs from
+its positive in exactly one route and must fail with
+`com.google.type.LatLng is treated as a generic type`.
+
+| Test | Positive control | Negative control |
+|---|---|---|
+| `UnregisteredRoutesTest` | each job translates with `ProtoTypeInfo.proto(LatLng.class)`; `PositionEvent.latLng` and `IncrementalCentroidAccumulator.sum` resolve to `ProtoTypeInfo` | each job with `TypeInformation.of(LatLng.class)` falls back to Kryo; test-only twins without `@TypeInfo` (`UnannotatedPositionEvent`, `UnannotatedCentroidAccumulator`) fall back to Kryo |
+
+Surefire runs every test class in its own JVM (`reuseForks=false`), as in the 1.19 and 1.20 tests,
+where the `pipeline.serialization-config` registration is JVM-wide.
+
 ## Running
 
 Toolchain is pinned via `.sdkmanrc` (Java 11, Maven 3.9) — `direnv`/`sdk env` picks it up.

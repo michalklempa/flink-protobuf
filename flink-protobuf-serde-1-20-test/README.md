@@ -61,7 +61,7 @@ The jobs close both loopholes:
    and type com.google.type.LatLng is treated as a generic type.
    ```
 
-   This is the negative control for this test, verified on Flink 1.20.4.
+   This negative control runs automatically in `mvn package`, see below.
 
 `Job` prints the first event of each 15 s window. The generator index advances by about 15
 between lines; gaps or repetitions would show directly:
@@ -74,6 +74,25 @@ Timestamp: 2026-12-10T10:31:00.069Z, {"latitude":48.1437,"longitude":17.10740000
 
 `SumJob` prints the per-minute sum of coordinates and `CentroidJob` their per-minute mean, once
 per minute.
+
+## Automated route tests
+
+`mvn package` runs positive and negative controls without executing a job. Each job exposes
+`configuration()` and `build(env, latLngType)`, which `main` and the tests share; with generic
+types disabled, a Kryo fallback fails while the graph is built and must name
+`com.google.type.LatLng`.
+
+| Test | Positive control | Negative control |
+|---|---|---|
+| `RegisteredRoutesTest` | each job translates with the jobs' `configuration()`, with `TypeInformation.of(LatLng.class)` and with `ProtoTypeInfo.proto(...)`; `LatLng` and `PositionEvent.latLng` resolve to `ProtoTypeInfo` | — |
+| `UnregisteredRoutesTest` | `IncrementalCentroidAccumulator.sum` (`@TypeInfo`) resolves to `ProtoTypeInfo` | each job without the serialization-config entry falls back to Kryo, even with `ProtoTypeInfo.proto(...)` because `PositionEvent.latLng` is unannotated; `LatLng` and `PositionEvent.latLng` are `GenericTypeInfo`; the test-only `UnannotatedCentroidAccumulator` falls back to Kryo |
+
+`pipeline.serialization-config` registers `ProtoFactory` in Flink's static, JVM-wide factory
+registry (`TypeExtractor.registerFactory`), which cannot be undone, so surefire runs every test
+class in its own JVM (`reuseForks=false`). The registration also succeeds only once per JVM: a
+second environment created from the same configuration fails with
+`A TypeInfoFactory for type 'class com.google.protobuf.AbstractMessage' is already registered`,
+which `RegisteredRoutesTest` pins.
 
 ## Also verified on 1.20.4
 
