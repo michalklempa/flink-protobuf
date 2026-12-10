@@ -135,3 +135,9 @@ buildNumber.properties
 .classpath
 
 # End of https://www.toptal.com/developers/gitignore/api/intellij+all,maven,java
+
+### Claude Code ###
+# Personal, not shared: local permission overrides and the working plan.
+# Keep .claude/ itself trackable so a shared .claude/settings.json, commands or agents can be committed later.
+.claude/settings.local.json
+.claude/PLAN.md
